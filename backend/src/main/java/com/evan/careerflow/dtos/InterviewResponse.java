@@ -21,4 +21,9 @@ public class InterviewResponse {
     private String feedback;
     private InterviewStatus status;
     private Integer applicationId;
+
+
+    private String candidateName;
+    private String jobTitle;
+    private String companyName;
 }

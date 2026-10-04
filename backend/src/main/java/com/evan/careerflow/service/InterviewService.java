@@ -4,9 +4,11 @@ import com.evan.careerflow.dtos.InterviewRequest;
 import com.evan.careerflow.dtos.InterviewResponse;
 import com.evan.careerflow.exceptionhandling.ResourceNotFoundException;
 import com.evan.careerflow.models.Application;
+import com.evan.careerflow.models.ApplicationStatus;
 import com.evan.careerflow.models.Interview;
 import com.evan.careerflow.repo.ApplicationRepo;
 import com.evan.careerflow.repo.InterviewRepo;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -23,22 +25,32 @@ public class InterviewService {
         this.applicationRepo = applicationRepo;
     }
 
-    public List<InterviewResponse> getAllInterviews(){
-        return interviewRepo.findAll()
-                .stream()
-                .map(this::mapToResponse)
-                .collect(Collectors.toList());
+    // React Calendar Data for Candidate
+    public List<InterviewResponse> getCandidateInterviews(String candidateEmail) {
+        return interviewRepo.findUpcomingByCandidateEmail(candidateEmail)
+                .stream().map(this::mapToResponse).collect(Collectors.toList());
     }
 
-    public InterviewResponse getInterviewById(int id){
+    // React Calendar Data for Employer
+    public List<InterviewResponse> getEmployerInterviews(String employerEmail) {
+        return interviewRepo.findUpcomingByEmployerEmail(employerEmail)
+                .stream().map(this::mapToResponse).collect(Collectors.toList());
+    }
+
+    public InterviewResponse getInterviewById(int id, String email) {
         Interview interview = interviewRepo.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Interview not found with ID: " + id));
         return mapToResponse(interview);
     }
 
-    public InterviewResponse createInterview(InterviewRequest request){
+    public InterviewResponse createInterview(InterviewRequest request, String employerEmail){
         Application application = applicationRepo.findById(request.getApplicationId())
                 .orElseThrow(() -> new ResourceNotFoundException("Application not found with ID: " + request.getApplicationId()));
+
+        // SECURITY: Verify the employer scheduling the interview actually owns the job
+        if (!application.getJob().getCompany().getOwner().getEmail().equalsIgnoreCase(employerEmail)) {
+            throw new AccessDeniedException("You do not have permission to schedule interviews for this application.");
+        }
 
         Interview interview = new Interview();
         interview.setRound(request.getRound());
@@ -48,18 +60,23 @@ public class InterviewService {
         interview.setStatus(request.getStatus());
         interview.setApplication(application);
 
+        // AUTOMATION: Sync application status
+        if (application.getStatus() != ApplicationStatus.INTERVIEW) {
+            application.setStatus(ApplicationStatus.INTERVIEW);
+            applicationRepo.save(application);
+        }
+
         Interview savedInterview = interviewRepo.save(interview);
         return mapToResponse(savedInterview);
     }
 
-    public InterviewResponse updateInterview(int id, InterviewRequest request){
+    public InterviewResponse updateInterview(int id, InterviewRequest request, String employerEmail){
         Interview existingInterview = interviewRepo.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Interview not found with ID: " + id));
 
-        if (!existingInterview.getApplication().getId().equals(request.getApplicationId())) {
-            Application newApplication = applicationRepo.findById(request.getApplicationId())
-                    .orElseThrow(() -> new ResourceNotFoundException("Application not found with ID: " + request.getApplicationId()));
-            existingInterview.setApplication(newApplication);
+        // SECURITY: Verify ownership before update
+        if (!existingInterview.getApplication().getJob().getCompany().getOwner().getEmail().equalsIgnoreCase(employerEmail)) {
+            throw new AccessDeniedException("You do not have permission to update this interview.");
         }
 
         existingInterview.setRound(request.getRound());
@@ -72,10 +89,15 @@ public class InterviewService {
         return mapToResponse(updatedInterview);
     }
 
-    public void deleteInterview(int id){
-        if (!interviewRepo.existsById(id)) {
-            throw new ResourceNotFoundException("Interview not found with ID: " + id);
+    public void deleteInterview(int id, String employerEmail){
+        Interview interview = interviewRepo.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Interview not found with ID: " + id));
+
+        // SECURITY: Verify ownership before delete
+        if (!interview.getApplication().getJob().getCompany().getOwner().getEmail().equalsIgnoreCase(employerEmail)) {
+            throw new AccessDeniedException("You do not have permission to delete this interview.");
         }
+
         interviewRepo.deleteById(id);
     }
 
@@ -91,6 +113,9 @@ public class InterviewService {
 
         if (interview.getApplication() != null) {
             response.setApplicationId(interview.getApplication().getId());
+            response.setCandidateName(interview.getApplication().getCandidate().getName());
+            response.setJobTitle(interview.getApplication().getJob().getTitle());
+            response.setCompanyName(interview.getApplication().getJob().getCompany().getName());
         }
 
         return response;
