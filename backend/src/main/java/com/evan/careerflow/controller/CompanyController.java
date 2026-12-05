@@ -2,6 +2,7 @@ package com.evan.careerflow.controller;
 
 import com.evan.careerflow.dtos.CompanyRequest;
 import com.evan.careerflow.dtos.CompanyResponse;
+import com.evan.careerflow.dtos.CompanySuggestionDTO;
 import com.evan.careerflow.service.CompanyService;
 import jakarta.validation.Valid;
 import org.springframework.data.domain.Page;
@@ -11,6 +12,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.security.Principal;
+import java.util.List;
 
 @RestController
 @CrossOrigin
@@ -21,6 +23,17 @@ public class CompanyController {
 
     public CompanyController(CompanyService companyService) {
         this.companyService = companyService;
+    }
+
+    // External Company Autocomplete API for real company selection
+    @GetMapping("/companies/autocomplete")
+    public ResponseEntity<List<CompanySuggestionDTO>> autocompleteCompanies(
+            @RequestParam String query
+    ) {
+        return new ResponseEntity<>(
+                companyService.autocompleteCompanies(query),
+                HttpStatus.OK
+        );
     }
 
     // Public / Open to all authenticated users
