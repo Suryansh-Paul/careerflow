@@ -27,7 +27,7 @@ public class JobController {
     public ResponseEntity<Page<JobResponse>> getAllJobs(
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size
-    ){
+    ) {
         return new ResponseEntity<>(
                 jobService.getAllJobs(page, size),
                 HttpStatus.OK
@@ -35,7 +35,7 @@ public class JobController {
     }
 
     @GetMapping("/job/{id}")
-    public ResponseEntity<JobResponse> getJobById(@PathVariable int id){
+    public ResponseEntity<JobResponse> getJobById(@PathVariable int id) {
         return new ResponseEntity<>(
                 jobService.getJobById(id),
                 HttpStatus.OK
@@ -44,8 +44,11 @@ public class JobController {
 
     @PreAuthorize("hasRole('EMPLOYER')")
     @PostMapping("/job")
-    public ResponseEntity<JobResponse> createJob(@Valid @RequestBody JobRequest request, Principal principal){
-        JobResponse savedJob = jobService.createJob(request);
+    public ResponseEntity<JobResponse> createJob(
+            @Valid @RequestBody JobRequest request,
+            Principal principal
+    ) {
+        JobResponse savedJob = jobService.createJob(request, principal.getName());
         return new ResponseEntity<>(
                 savedJob,
                 HttpStatus.CREATED
@@ -54,8 +57,12 @@ public class JobController {
 
     @PreAuthorize("hasRole('EMPLOYER')")
     @PutMapping("/job/{id}")
-    public ResponseEntity<JobResponse> updateJob(@PathVariable int id, @Valid @RequestBody JobRequest request, Principal principal){
-        JobResponse updatedJob = jobService.updateJob(id, request);
+    public ResponseEntity<JobResponse> updateJob(
+            @PathVariable int id,
+            @Valid @RequestBody JobRequest request,
+            Principal principal
+    ) {
+        JobResponse updatedJob = jobService.updateJob(id, request, principal.getName());
         return new ResponseEntity<>(
                 updatedJob,
                 HttpStatus.OK
@@ -64,8 +71,11 @@ public class JobController {
 
     @PreAuthorize("hasRole('EMPLOYER')")
     @DeleteMapping("/job/{id}")
-    public ResponseEntity<String> deleteJob(@PathVariable int id, Principal principal){
-        jobService.deleteJob(id);
+    public ResponseEntity<String> deleteJob(
+            @PathVariable int id,
+            Principal principal
+    ) {
+        jobService.deleteJob(id, principal.getName());
         return new ResponseEntity<>(
                 "Job deleted successfully",
                 HttpStatus.OK
@@ -77,7 +87,7 @@ public class JobController {
             @RequestParam String keyword,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size
-    ){
+    ) {
         return new ResponseEntity<>(
                 jobService.searchJobs(keyword, page, size),
                 HttpStatus.OK
