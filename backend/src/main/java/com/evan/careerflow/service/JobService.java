@@ -10,6 +10,7 @@ import com.evan.careerflow.repo.JobRepo;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -34,52 +35,86 @@ public class JobService {
         return mapToResponse(job);
     }
 
-    public JobResponse createJob(JobRequest request) {
-        Company company = companyRepo.findById(request.getCompanyId())
-                .orElseThrow(() -> new ResourceNotFoundException("Company not found with ID: " + request.getCompanyId()));
+    public JobResponse createJob(JobRequest request, String employerEmail) {
+        validateSalaryRange(request.getMinSalary(), request.getMaxSalary());
+
+        Company company = companyRepo.findByOwnerEmail(employerEmail)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "You must register a company before posting a job"
+                ));
 
         Job job = new Job();
-        job.setTitle(request.getTitle());
-        job.setDescription(request.getDescription());
-        job.setLocation(request.getLocation());
-        job.setJobType(request.getJobType());
+        job.setTitle(request.getTitle().trim());
+        job.setDescription(request.getDescription().trim());
+        job.setLocation(request.getLocation().trim());
+        job.setJobType(request.getJobType().trim());
+        job.setWorkMode(request.getWorkMode().trim());
+        job.setMinSalary(request.getMinSalary());
+        job.setMaxSalary(request.getMaxSalary());
+        job.setExperienceRequired(request.getExperienceRequired().trim());
+        job.setRequiredSkills(request.getRequiredSkills().trim());
+        job.setMinCgpa(request.getMinCgpa());
+        job.setApplicationDeadline(request.getApplicationDeadline());
+        job.setActive(request.getActive() == null || request.getActive());
         job.setCompany(company);
 
         Job savedJob = jobRepo.save(job);
-
         return mapToResponse(savedJob);
     }
 
-    public JobResponse updateJob(int id, JobRequest request) {
+    public JobResponse updateJob(int id, JobRequest request, String employerEmail) {
+        validateSalaryRange(request.getMinSalary(), request.getMaxSalary());
+
         Job existingJob = jobRepo.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Job not found with ID: " + id));
 
-        if (!existingJob.getCompany().getId().equals(request.getCompanyId())) {
-            Company newCompany = companyRepo.findById(request.getCompanyId())
-                    .orElseThrow(() -> new ResourceNotFoundException("Company not found with ID: " + request.getCompanyId()));
-            existingJob.setCompany(newCompany);
+        verifyOwnership(existingJob, employerEmail);
+
+        existingJob.setTitle(request.getTitle().trim());
+        existingJob.setDescription(request.getDescription().trim());
+        existingJob.setLocation(request.getLocation().trim());
+        existingJob.setJobType(request.getJobType().trim());
+        existingJob.setWorkMode(request.getWorkMode().trim());
+        existingJob.setMinSalary(request.getMinSalary());
+        existingJob.setMaxSalary(request.getMaxSalary());
+        existingJob.setExperienceRequired(request.getExperienceRequired().trim());
+        existingJob.setRequiredSkills(request.getRequiredSkills().trim());
+        existingJob.setMinCgpa(request.getMinCgpa());
+        existingJob.setApplicationDeadline(request.getApplicationDeadline());
+        if (request.getActive() != null) {
+            existingJob.setActive(request.getActive());
         }
 
-        existingJob.setTitle(request.getTitle());
-        existingJob.setDescription(request.getDescription());
-        existingJob.setLocation(request.getLocation());
-        existingJob.setJobType(request.getJobType());
-
         Job updatedJob = jobRepo.save(existingJob);
-
         return mapToResponse(updatedJob);
     }
 
-    public void deleteJob(int id) {
-        if (!jobRepo.existsById(id)) {
-            throw new ResourceNotFoundException("Job not found with ID: " + id);
-        }
-        jobRepo.deleteById(id);
+    public void deleteJob(int id, String employerEmail) {
+        Job existingJob = jobRepo.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Job not found with ID: " + id));
+
+        verifyOwnership(existingJob, employerEmail);
+
+        jobRepo.delete(existingJob);
     }
 
     public Page<JobResponse> searchJobs(String keyword, int page, int size) {
         Pageable pageable = PageRequest.of(page, size);
         return jobRepo.searchJobs(keyword, pageable).map(this::mapToResponse);
+    }
+
+    private void verifyOwnership(Job job, String employerEmail) {
+        if (job.getCompany() == null
+                || job.getCompany().getOwner() == null
+                || !job.getCompany().getOwner().getEmail().equalsIgnoreCase(employerEmail)) {
+            throw new AccessDeniedException("You do not have permission to modify or delete this job");
+        }
+    }
+
+    private void validateSalaryRange(Double minSalary, Double maxSalary) {
+        if (minSalary != null && maxSalary != null && minSalary > maxSalary) {
+            throw new IllegalArgumentException("Minimum salary cannot be greater than maximum salary");
+        }
     }
 
     private JobResponse mapToResponse(Job job) {
@@ -90,10 +125,21 @@ public class JobService {
         response.setDescription(job.getDescription());
         response.setLocation(job.getLocation());
         response.setJobType(job.getJobType());
+        response.setWorkMode(job.getWorkMode());
+        response.setMinSalary(job.getMinSalary());
+        response.setMaxSalary(job.getMaxSalary());
+        response.setExperienceRequired(job.getExperienceRequired());
+        response.setRequiredSkills(job.getRequiredSkills());
+        response.setMinCgpa(job.getMinCgpa());
+        response.setApplicationDeadline(job.getApplicationDeadline());
+        response.setActive(job.isActive());
         response.setCreatedAt(job.getCreatedAt());
 
         if (job.getCompany() != null) {
             response.setCompanyId(job.getCompany().getId());
+            response.setCompanyName(job.getCompany().getName());
+            response.setCompanyLogoUrl(job.getCompany().getLogoUrl());
+            response.setCompanyVerified(job.getCompany().isVerified());
         }
 
         return response;
