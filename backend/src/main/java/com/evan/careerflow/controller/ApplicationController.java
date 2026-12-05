@@ -34,12 +34,15 @@ public class ApplicationController {
         );
     }
 
-    // Employer views applications submitted for a specific job
+    // Employer views applications submitted for a specific job they own
     @PreAuthorize("hasRole('EMPLOYER')")
     @GetMapping("/applications/job/{jobId}")
-    public ResponseEntity<List<ApplicationResponse>> getApplicationsByJob(@PathVariable int jobId) {
+    public ResponseEntity<List<ApplicationResponse>> getApplicationsByJob(
+            @PathVariable int jobId,
+            Principal principal
+    ) {
         return new ResponseEntity<>(
-                applicationService.getApplicationsByJob(jobId),
+                applicationService.getApplicationsByJob(jobId, principal.getName()),
                 HttpStatus.OK
         );
     }
@@ -68,25 +71,29 @@ public class ApplicationController {
         );
     }
 
-    // Only EMPLOYER can move status (SCREENING, INTERVIEW, OFFER, REJECTED)
+    // Only owning EMPLOYER can move status (SCREENING, INTERVIEW, OFFER, REJECTED)
     @PreAuthorize("hasRole('EMPLOYER')")
     @PutMapping("/application/{id}/status")
     public ResponseEntity<ApplicationResponse> updateApplicationStatus(
             @PathVariable int id,
-            @Valid @RequestBody ApplicationStatusUpdateRequest request
+            @Valid @RequestBody ApplicationStatusUpdateRequest request,
+            Principal principal
     ) {
-        ApplicationResponse updatedApplication = applicationService.updateApplicationStatus(id, request);
+        ApplicationResponse updatedApplication = applicationService.updateApplicationStatus(id, request, principal.getName());
         return new ResponseEntity<>(
                 updatedApplication,
                 HttpStatus.OK
         );
     }
 
-    // Only EMPLOYER can remove an application record
+    // Only owning EMPLOYER can remove an application record
     @PreAuthorize("hasRole('EMPLOYER')")
     @DeleteMapping("/application/{id}")
-    public ResponseEntity<String> deleteApplication(@PathVariable int id) {
-        applicationService.deleteApplication(id);
+    public ResponseEntity<String> deleteApplication(
+            @PathVariable int id,
+            Principal principal
+    ) {
+        applicationService.deleteApplication(id, principal.getName());
         return new ResponseEntity<>(
                 "Application deleted successfully",
                 HttpStatus.OK
