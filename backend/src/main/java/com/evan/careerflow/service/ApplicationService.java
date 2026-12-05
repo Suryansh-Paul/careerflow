@@ -11,6 +11,7 @@ import com.evan.careerflow.models.User;
 import com.evan.careerflow.repo.ApplicationRepo;
 import com.evan.careerflow.repo.JobRepo;
 import com.evan.careerflow.repo.UserRepo;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -49,10 +50,12 @@ public class ApplicationService {
                 .collect(Collectors.toList());
     }
 
-    public List<ApplicationResponse> getApplicationsByJob(int jobId) {
-        if (!jobRepo.existsById(jobId)) {
-            throw new ResourceNotFoundException("Job not found with ID: " + jobId);
-        }
+    public List<ApplicationResponse> getApplicationsByJob(int jobId, String employerEmail) {
+        Job job = jobRepo.findById(jobId)
+                .orElseThrow(() -> new ResourceNotFoundException("Job not found with ID: " + jobId));
+
+        verifyJobOwnership(job, employerEmail);
+
         return applicationRepo.findByJobId(jobId)
                 .stream()
                 .map(this::mapToResponse)
@@ -66,19 +69,63 @@ public class ApplicationService {
         Job job = jobRepo.findById(request.getJobId())
                 .orElseThrow(() -> new ResourceNotFoundException("Job not found with ID: " + request.getJobId()));
 
+        if (!job.isActive()) {
+            throw new IllegalArgumentException("This job posting is no longer accepting applications");
+        }
+
+        // Prevent duplicate applications to the same job
+        boolean alreadyApplied = applicationRepo.findByCandidateEmail(candidateEmail).stream()
+                .anyMatch(app -> app.getJob() != null && app.getJob().getId().equals(job.getId()));
+        if (alreadyApplied) {
+            throw new IllegalArgumentException("You have already applied to this job");
+        }
+
+        // Resolve resumeLink (Request override -> User profile fallback)
+        String resolvedResumeLink = (request.getResumeLink() != null && !request.getResumeLink().isBlank())
+                ? request.getResumeLink().trim()
+                : candidate.getResumeLink();
+
+        if (resolvedResumeLink == null || resolvedResumeLink.isBlank()) {
+            throw new IllegalArgumentException("Resume link is required to apply (add it in your profile or application)");
+        }
+
         Application application = new Application();
         application.setCandidate(candidate);
         application.setJob(job);
         application.setStatus(ApplicationStatus.APPLIED);
         application.setNotes(request.getNotes());
 
+        // Snapshot academic details (Request override -> User profile fallback)
+        application.setTenthPercentage(
+                request.getTenthPercentage() != null ? request.getTenthPercentage() : candidate.getTenthPercentage()
+        );
+        application.setTwelfthPercentage(
+                request.getTwelfthPercentage() != null ? request.getTwelfthPercentage() : candidate.getTwelfthPercentage()
+        );
+        application.setHighestEducation(
+                (request.getHighestEducation() != null && !request.getHighestEducation().isBlank())
+                        ? request.getHighestEducation().trim()
+                        : candidate.getHighestEducation()
+        );
+        application.setCollegeName(
+                (request.getCollegeName() != null && !request.getCollegeName().isBlank())
+                        ? request.getCollegeName().trim()
+                        : candidate.getCollegeName()
+        );
+        application.setCurrentCgpa(
+                request.getCurrentCgpa() != null ? request.getCurrentCgpa() : candidate.getCurrentCgpa()
+        );
+        application.setResumeLink(resolvedResumeLink);
+
         Application savedApplication = applicationRepo.save(application);
         return mapToResponse(savedApplication);
     }
 
-    public ApplicationResponse updateApplicationStatus(int id, ApplicationStatusUpdateRequest request) {
+    public ApplicationResponse updateApplicationStatus(int id, ApplicationStatusUpdateRequest request, String employerEmail) {
         Application existingApplication = applicationRepo.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Application not found with ID: " + id));
+
+        verifyJobOwnership(existingApplication.getJob(), employerEmail);
 
         existingApplication.setStatus(request.getStatus());
         if (request.getNotes() != null) {
@@ -89,11 +136,22 @@ public class ApplicationService {
         return mapToResponse(updatedApplication);
     }
 
-    public void deleteApplication(int id) {
-        if (!applicationRepo.existsById(id)) {
-            throw new ResourceNotFoundException("Application not found with ID: " + id);
+    public void deleteApplication(int id, String employerEmail) {
+        Application existingApplication = applicationRepo.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Application not found with ID: " + id));
+
+        verifyJobOwnership(existingApplication.getJob(), employerEmail);
+
+        applicationRepo.delete(existingApplication);
+    }
+
+    private void verifyJobOwnership(Job job, String employerEmail) {
+        if (job == null
+                || job.getCompany() == null
+                || job.getCompany().getOwner() == null
+                || !job.getCompany().getOwner().getEmail().equalsIgnoreCase(employerEmail)) {
+            throw new AccessDeniedException("You do not have permission to manage applications for this job");
         }
-        applicationRepo.deleteById(id);
     }
 
     private ApplicationResponse mapToResponse(Application application) {
@@ -103,12 +161,25 @@ public class ApplicationService {
         response.setAppliedAt(application.getAppliedAt());
         response.setNotes(application.getNotes());
 
+        response.setTenthPercentage(application.getTenthPercentage());
+        response.setTwelfthPercentage(application.getTwelfthPercentage());
+        response.setHighestEducation(application.getHighestEducation());
+        response.setCollegeName(application.getCollegeName());
+        response.setCurrentCgpa(application.getCurrentCgpa());
+        response.setResumeLink(application.getResumeLink());
+
         if (application.getCandidate() != null) {
             response.setCandidateId(application.getCandidate().getId());
+            response.setCandidateName(application.getCandidate().getName());
+            response.setCandidateEmail(application.getCandidate().getEmail());
         }
 
         if (application.getJob() != null) {
             response.setJobId(application.getJob().getId());
+            response.setJobTitle(application.getJob().getTitle());
+            if (application.getJob().getCompany() != null) {
+                response.setCompanyName(application.getJob().getCompany().getName());
+            }
         }
 
         return response;
