@@ -36,7 +36,7 @@ public class User {
 
     private LocalDateTime updatedAt;
 
-    // --- Profile & Onboarding Fields ---
+    // --- General Profile & Onboarding Fields ---
 
     @Column(name = "is_onboarded", nullable = false)
     private boolean isOnboarded = false;
@@ -51,6 +51,49 @@ public class User {
 
     private String location;
 
+    @Column(name = "phone_number")
+    private String phoneNumber;
+
+    // --- Candidate Academic & Auto-Fill Application Fields ---
+
+    @Column(name = "tenth_percentage")
+    private Double tenthPercentage;
+
+    @Column(name = "twelfth_percentage")
+    private Double twelfthPercentage;
+
+    @Column(name = "school_name")
+    private String schoolName; // 10th / 12th Higher Secondary School
+
+    @Column(name = "highest_education")
+    private String highestEducation; // e.g., "B.Tech", "M.Tech", "BCA", "MCA", "MBA"
+
+    @Column(name = "college_name")
+    private String collegeName;
+
+    @Column(name = "current_cgpa")
+    private Double currentCgpa;
+
+    @Column(name = "graduation_year")
+    private Integer graduationYear;
+
+    @Column(name = "resume_link")
+    private String resumeLink; // Working Google Drive / PDF link
+
+    @Column(name = "github_url")
+    private String githubUrl;
+
+    @Column(name = "linkedin_url")
+    private String linkedinUrl;
+
+    @Column(name = "portfolio_url")
+    private String portfolioUrl;
+
+    // --- Employer Specific Onboarding Fields ---
+
+    @Column(name = "recruiter_title")
+    private String recruiterTitle; // e.g., "Hiring Manager", "Technical Recruiter"
+
     // --- Relationships ---
 
     @OneToMany(mappedBy = "candidate")
@@ -62,19 +105,19 @@ public class User {
     @ManyToMany
     @JoinTable(
             name = "user_skills",
-            joinColumns = @JoinColumn(name="user_id"),
-            inverseJoinColumns = @JoinColumn(name="skill_id")
+            joinColumns = @JoinColumn(name = "user_id"),
+            inverseJoinColumns = @JoinColumn(name = "skill_id")
     )
     private List<Skill> skills;
 
     @PrePersist
-    public void onCreate(){
+    public void onCreate() {
         createdAt = LocalDateTime.now();
         updatedAt = LocalDateTime.now();
     }
 
     @PreUpdate
-    public void onUpdate(){
+    public void onUpdate() {
         updatedAt = LocalDateTime.now();
     }
 }
