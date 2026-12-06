@@ -3,6 +3,7 @@ package com.evan.careerflow.controller;
 import com.evan.careerflow.dtos.ProfileResponse;
 import com.evan.careerflow.dtos.ProfileUpdateRequest;
 import com.evan.careerflow.service.ProfileService;
+import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -34,10 +35,20 @@ public class ProfileController {
 
     @PutMapping("/me")
     public ResponseEntity<ProfileResponse> updateProfile(
-            @RequestBody ProfileUpdateRequest request,
+            @Valid @RequestBody ProfileUpdateRequest request,
             Principal principal) {
         return new ResponseEntity<>(
                 profileService.updateProfile(principal.getName(), request),
+                HttpStatus.OK
+        );
+    }
+
+    @PostMapping("/onboarding")
+    public ResponseEntity<ProfileResponse> completeOnboarding(
+            @Valid @RequestBody ProfileUpdateRequest request,
+            Principal principal) {
+        return new ResponseEntity<>(
+                profileService.completeOnboarding(principal.getName(), request),
                 HttpStatus.OK
         );
     }

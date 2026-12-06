@@ -39,13 +39,11 @@ public class UserService {
     public UserResponse getUserById(int id) {
         User user = userRepo.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found with id: " + id));
-
         return convertToResponse(user);
     }
 
     public UserResponse createUser(UserRequest request) {
         User user = new User();
-
         user.setName(request.getName());
         user.setEmail(request.getEmail());
         user.setPassword(request.getPassword());
@@ -53,7 +51,6 @@ public class UserService {
         user.setEnabled(true);
 
         User savedUser = userRepo.save(user);
-
         return convertToResponse(savedUser);
     }
 
@@ -67,22 +64,18 @@ public class UserService {
         user.setRole(request.getRole());
 
         User updatedUser = userRepo.save(user);
-
         return convertToResponse(updatedUser);
     }
 
     public boolean deleteUser(int id) {
         User user = userRepo.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found with id: " + id));
-
         userRepo.delete(user);
-
         return true;
     }
 
     private UserResponse convertToResponse(User user) {
         UserResponse response = new UserResponse();
-
         response.setId(user.getId());
         response.setName(user.getName());
         response.setEmail(user.getEmail());
@@ -90,7 +83,6 @@ public class UserService {
         response.setRole(user.getRole());
         response.setCreatedAt(user.getCreatedAt());
         response.setUpdatedAt(user.getUpdatedAt());
-
         return response;
     }
 }
